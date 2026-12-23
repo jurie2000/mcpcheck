@@ -24,6 +24,7 @@ class ServerConfig(BaseModel):
     env: dict[str, str] = Field(default_factory=dict, repr=False)
     url: str | None = Field(default=None, repr=False)
     headers: dict[str, str] = Field(default_factory=dict, repr=False)
+    project: Path | None = None
 
     @property
     def id(self) -> str:
@@ -62,6 +63,7 @@ class Finding(BaseModel):
     field: str
     reason: str
     fix: str
+    detail: str = ""
 
 
 class Skipped(BaseModel):
@@ -77,4 +79,6 @@ class Report(BaseModel):
     findings: list[Finding]
     skipped: list[Skipped]
     problems: list[Problem]
-    not_checked: list[str]
+    tools_checked: list[str]
+    tools_not_checked: list[str]
+    incomplete: bool

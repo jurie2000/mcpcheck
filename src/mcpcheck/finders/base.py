@@ -26,7 +26,9 @@ def load_json(path: Path, found: Discovery) -> dict[str, Any]:
     return data
 
 
-def add_servers(entries: Any, *, client: str, scope: str, source: Path, found: Discovery) -> None:
+def add_servers(
+    entries: Any, *, client: str, scope: str, source: Path, found: Discovery, project: Path | None = None
+) -> None:
     """Übernimmt einen `mcpServers`-Block. Meldungen nennen nie Werte, weil die geheim sein können."""
     if entries is None:
         return
@@ -35,7 +37,7 @@ def add_servers(entries: Any, *, client: str, scope: str, source: Path, found: D
         return
     for name, entry in entries.items():
         try:
-            found.servers.append(_parse(name, entry, client, scope, source))
+            found.servers.append(_parse(name, entry, client, scope, source, project))
         except ValidationError as error:
             fields = ", ".join(sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]}))
             found.problems.append(Problem(source=source, message=f"Server {name!r}: ungültiges Feld {fields}"))
@@ -43,7 +45,7 @@ def add_servers(entries: Any, *, client: str, scope: str, source: Path, found: D
             found.problems.append(Problem(source=source, message=f"Server {name!r}: {error}"))
 
 
-def _parse(name: str, entry: Any, client: str, scope: str, source: Path) -> ServerConfig:
+def _parse(name: str, entry: Any, client: str, scope: str, source: Path, project: Path | None) -> ServerConfig:
     if not isinstance(entry, dict):
         raise ValueError("Eintrag ist kein Objekt")
     kind = entry.get("type") or ("stdio" if "command" in entry else "http")
@@ -54,5 +56,13 @@ def _parse(name: str, entry: Any, client: str, scope: str, source: Path) -> Serv
         raise ValueError("weder Startbefehl noch passende Adresse angegeben")
     known = {key: entry[key] for key in ("command", "args", "env", "url", "headers") if entry.get(key) is not None}
     return ServerConfig.model_validate(
-        {**known, "name": name, "client": client, "scope": scope, "source": source, "transport": transport}
+        {
+            **known,
+            "name": name,
+            "client": client,
+            "scope": scope,
+            "source": source,
+            "transport": transport,
+            "project": project,
+        }
     )

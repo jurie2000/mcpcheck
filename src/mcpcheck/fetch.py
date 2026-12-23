@@ -28,7 +28,7 @@ def fetch_tools(server: ServerConfig, settings: SandboxSettings) -> ToolSnapshot
         try:
             launch = parse_launch(server.command, server.args)
             with Sandbox(server, launch, settings) as sandbox:
-                return anyio.run(_list_tools, server.id, sandbox.run_command(), settings.start_timeout, errlog)
+                snapshot = anyio.run(_list_tools, server.id, sandbox.run_command(), settings.start_timeout, errlog)
         except (UnsupportedLauncher, SandboxError) as error:
             raise FetchError(str(error)) from error
         except TimeoutError as error:
@@ -36,6 +36,9 @@ def fetch_tools(server: ServerConfig, settings: SandboxSettings) -> ToolSnapshot
         except Exception as error:
             detail = _last_line(errlog, server.args) or _describe(error)
             raise FetchError(f"Server liefert keine Werkzeugliste ({detail})") from error
+    if not snapshot.tools:
+        raise FetchError("Server nennt keine Werkzeuge, vielleicht braucht er einen echten Schlüssel oder Netz")
+    return snapshot
 
 
 async def _list_tools(server_id: str, command: list[str], timeout: float, errlog: TextIO) -> ToolSnapshot:

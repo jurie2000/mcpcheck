@@ -59,13 +59,14 @@ class Sandbox:
     def run_command(self) -> list[str]:
         env = [part for key in self._server.env for part in ("-e", f"{key}={PLACEHOLDER}")]
         if self._launch.ecosystem == "python":
-            program = [f"/opt/app/bin/{self._launch.executable}"]
+            folder, program = "/tmp", [f"/opt/app/bin/{self._launch.executable}"]
         else:
-            program = ["npx", "--no", "--offline", "--", self._launch.executable]
+            # npx findet das installierte Paket nur in dessen Ordner.
+            folder, program = "/opt/app", ["npx", "--no", "--offline", "--", self._launch.executable]
         return [
             *["docker", "run", "--rm", "-i", "--init", "--name", self._name, *_LIMITS],
             *["--network", "none", "--read-only", "--tmpfs", "/tmp", "--user", "65534:65534"],
-            *["-v", f"{self._name}:/opt/app:ro", "-w", "/opt/app", *env, "-e", "HOME=/tmp"],
+            *["-v", f"{self._name}:/opt/app:ro", "-w", folder, *env, "-e", "HOME=/tmp"],
             *[_IMAGES[self._launch.ecosystem], *program, *self._launch.args],
         ]
 
