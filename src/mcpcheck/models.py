@@ -49,3 +49,32 @@ class ToolSnapshot(BaseModel):
     server_version: str | None = None
     instructions: str | None = None
     tools: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class Finding(BaseModel):
+    """Ein Ergebnis einer Regel. Nennt nur die Fundstelle, nie den gefundenen Wert."""
+
+    rule: str
+    kind: Literal["befund", "hinweis"] = "befund"
+    title: str
+    server_id: str
+    source: Path
+    field: str
+    reason: str
+    fix: str
+
+
+class Skipped(BaseModel):
+    """Eine Regel konnte diesen Server nicht beurteilen."""
+
+    rule: str
+    server_id: str
+    reason: str
+
+
+class Report(BaseModel):
+    servers: list[str]
+    findings: list[Finding]
+    skipped: list[Skipped]
+    problems: list[Problem]
+    not_checked: list[str]

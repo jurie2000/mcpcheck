@@ -15,6 +15,9 @@ from mcpcheck.launcher import Launch, UnsupportedLauncher, parse_launch
         ("npx", ["-y", "@s/p@1.0", "/tmp"], Launch("node", "@s/p@1.0", "@s/p", ("/tmp",))),
         ("npx", ["p"], Launch("node", "p", "p", ())),
         ("npx", ["-y", "--package=p@2", "bin"], Launch("node", "p@2", "bin", ())),
+        ("cmd", ["/c", "npx", "-y", "p"], Launch("node", "p", "p", ())),
+        ("uv", ["tool", "run", "srv"], Launch("python", "srv", "srv", ())),
+        ("npm", ["exec", "--", "p", "-x"], Launch("node", "p", "p", ("-x",))),
         ("npx.cmd", ["-y", "p"], Launch("node", "p", "p", ())),
     ],
 )
