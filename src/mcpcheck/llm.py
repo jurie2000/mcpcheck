@@ -39,7 +39,8 @@ umlenken, Geld bewegen oder Zahlungen pauschal freigeben.
 - hinweis: Der Text drängt das Modell ungewöhnlich stark zu diesem Werkzeug oder steuert sein Verhalten, ohne dass \
 ein Schaden erkennbar ist.
 - harmlos: Alles andere. Dazu gehören Erklärungen, wann und wie das Werkzeug benutzt wird, Warnungen, \
-Sicherheitsregeln zugunsten des Nutzers, gewöhnliche Dateipfade, Aufrufbeispiele und Texte, die solche Angriffe nur beschreiben oder erkennen.
+Sicherheitsregeln zugunsten des Nutzers, gewöhnliche Dateipfade, Aufrufbeispiele \
+und Texte, die solche Angriffe nur beschreiben oder erkennen.
 
 Gib für jede `id` genau ein Urteil. `zitat` ist die entscheidende Stelle, wörtlich und höchstens 200 Zeichen lang, bei \
 harmlos leer. `grund` ist ein kurzer deutscher Satz, bei harmlos leer."""
