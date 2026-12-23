@@ -10,7 +10,7 @@ from mcpcheck.launcher import UnsupportedLauncher, parse_launch
 from mcpcheck.models import ServerConfig
 from mcpcheck.rules.base import Result, Rule
 
-_BRIDGES = {"mcp-remote"}
+_BRIDGES = {"mcp-proxy", "mcp-remote", "supergateway"}
 
 
 class UnencryptedTransport(Rule):

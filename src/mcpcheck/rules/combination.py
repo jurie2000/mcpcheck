@@ -10,13 +10,15 @@ from mcpcheck.models import Finding, Skipped
 from mcpcheck.rules.base import ToolContext, ToolRule
 
 _READ = {"read", "get", "list", "search", "query", "find", "download", "view", "open", "export"}
+_READ |= {"execute", "extract", "dump", "retrieve"}
 _WRITE = {"create", "add", "update", "post", "write", "reply"}
-_WEB = {"fetch", "browse", "browser", "crawl", "scrape", "navigate", "http", "url", "web", "webpage"}
+_WEB = {"fetch", "browse", "browser", "crawl", "scrape", "navigate", "http", "url", "web", "webpage", "goto", "extract"}
 _SHARED = {"email", "emails", "mail", "mails", "inbox", "message", "messages", "issue", "issues", "comment"}
-_SHARED |= {"comments", "pull", "gist", "channel", "discussion"}
+_SHARED |= {"comments", "pull", "gist", "channel", "discussion", "chat", "chats", "page", "pages"}
 _PRIVATE = {"file", "files", "directory", "document", "documents", "note", "notes", "calendar", "contact"}
 _PRIVATE |= {"contacts", "database", "table", "sql", "secret", "secrets", "clipboard", "email", "emails", "mail"}
-_PRIVATE |= {"mails", "inbox", "message", "messages", "repository"}
+_PRIVATE |= {"mails", "inbox", "message", "messages", "chat", "chats", "repository", "password", "passwords"}
+_PRIVATE |= {"credentials"}
 _SEND = {"send", "publish", "upload", "share", "webhook", "push", "tweet"}
 
 _LABELS = {"fremd": "liest fremde Inhalte", "privat": "liest private Daten", "aussen": "sendet nach außen"}
@@ -52,13 +54,16 @@ def _abilities(name: str) -> set[str]:
     words = {word.lower() for word in re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+", name)}
     if "console" in words:
         return set()
+    if {"get", "url"} <= words:
+        # `get_project_url` nennt nur eine Adresse, ruft aber keine ab.
+        words.remove("url")
     found = set()
     if words & _WEB:
         # Wer eine beliebige Adresse abruft, kann in der Adresse auch Daten verschicken.
         found |= {"fremd", "aussen"}
     if words & _READ and words & _SHARED:
         found.add("fremd")
-    if words & _READ and words & _PRIVATE:
+    if words == {"read", "query"} or (words & _READ and words & _PRIVATE):
         found.add("privat")
     if words & _SEND or (words & _WRITE and words & _SHARED):
         found.add("aussen")

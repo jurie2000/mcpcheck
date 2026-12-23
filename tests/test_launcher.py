@@ -44,3 +44,14 @@ def test_supported(command: str, args: list[str], expected: Launch) -> None:
 def test_unsupported(command: str, args: list[str]) -> None:
     with pytest.raises(UnsupportedLauncher):
         parse_launch(command, args)
+
+
+def test_uvx_extra_packages_are_kept_for_the_install() -> None:
+    launch = parse_launch("uvx", ["--python", "3.12", "--with", "pandas==2.0", "--with=numpy", "srv==1", "--with", "x"])
+    assert launch == Launch("python", "srv==1", "srv", ("--with", "x"), ("pandas==2.0", "numpy"))
+
+
+@pytest.mark.parametrize("args", [["--with"], ["--with", "git+https://example.com/x", "srv"], ["--with", "-rx", "srv"]])
+def test_uvx_rejects_odd_extra_packages(args: list[str]) -> None:
+    with pytest.raises(UnsupportedLauncher):
+        parse_launch("uvx", args)

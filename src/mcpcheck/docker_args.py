@@ -54,7 +54,9 @@ def parse_run(args: list[str]) -> DockerRun | None:
             options.append(Option(position, arg[:2], arg[2:].removeprefix("=")))
         elif separator:
             options.append(Option(position, name, value))
-        elif arg not in _LONG_FLAGS:
+        elif arg in _LONG_FLAGS:
+            options.append(Option(position, arg, ""))
+        else:
             position += 1
             if position < len(args):
                 options.append(Option(position, arg, args[position]))

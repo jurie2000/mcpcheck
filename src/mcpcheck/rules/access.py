@@ -11,11 +11,12 @@ from mcpcheck.rules.base import Result, Rule
 
 _HOME_VARIABLES = {"~", "$HOME", "${HOME}", "%USERPROFILE%", "${USERPROFILE}", "$env:USERPROFILE"}
 _BROAD = re.compile(r"/|/root|/(home|users)(/[^/]+)?|[a-z]:(/|/users(/[^/]+)?)?", re.IGNORECASE)
-# Diese Optionen meinen URL-Pfade oder den Startordner, keine Freigabe.
-_OTHER_PATH_OPTIONS = {
-    *("--base-path", "--endpoint", "--mount-path", "--path-prefix", "--prefix", "--route", "--url"),
-    *("--cwd", "--directory", "--project"),
-}
+# Diese Namen meinen URL-Pfade, Trennzeichen oder den Startordner, keine Freigabe.
+_OTHER_MEANING = re.compile(
+    r"--(?:cwd|directory|project)|-{0,2}(?:.*[-_])?(?:prefix|route|url|uri|endpoint|separator|delimiter)"
+    r"|-{0,2}(?:.*[-_])?(?:base|mount|root|url|path)[-_](?:path|prefix)",
+    re.IGNORECASE,
+)
 _USUAL_ENV = {"HOME", "USERPROFILE", "PWD"}
 _MOUNT_SOURCE = re.compile(r"([A-Za-z]:[\\/][^:]*|[^:]+):")
 
@@ -38,18 +39,18 @@ class BroadAccess(Rule):
             run = parse_run(args)
             for option in run.options if run else ():
                 source = _mounted(option)
-                if source.endswith("docker.sock") or _is_broad(source):
+                if option.name == "--privileged" or source.endswith("docker.sock") or _is_broad(source):
                     yield self.finding(server, f"args[{offset + option.index}]")
             return
         previous = ""
         for index, arg in enumerate(args, offset):
             name, separator, value = arg.partition("=")
             option_name = name if separator else previous
-            if option_name not in _OTHER_PATH_OPTIONS and _any_broad(value if separator else arg):
+            if not _OTHER_MEANING.fullmatch(option_name) and _any_broad(value if separator else arg):
                 yield self.finding(server, f"args[{index}]")
-            previous = arg
+            previous = arg if arg.startswith("-") else ""
         for name, value in server.env.items():
-            if name not in _USUAL_ENV and _any_broad(value):
+            if name not in _USUAL_ENV and not _OTHER_MEANING.fullmatch(name) and _any_broad(value):
                 yield self.finding(server, f"env.{name}")
 
 
@@ -64,11 +65,11 @@ def _mounted(option: Option) -> str:
 
 
 def _any_broad(value: str) -> bool:
-    return any(_is_broad(part) for part in re.split(r"[,;]", value))
+    return any(_is_broad(part) for part in re.split(r"[,;]|(?<!^[A-Za-z]):(?!//)(?=[/~$])", value))
 
 
 def _is_broad(path: str) -> bool:
-    path = path.strip().replace("\\", "/")
+    path = path.strip().removeprefix("file://").replace("\\", "/")
     if path.rstrip("/") in _HOME_VARIABLES:
         return True
     if not re.match(r"/|[A-Za-z]:(/|$)", path):
