@@ -38,7 +38,7 @@ mcpcheck --help
 
 Findet die Shell den Befehl nicht, hilft `uv tool update-shell` und ein neues Terminal. Aktualisieren: im Ordner `git pull` ausführen.
 
-Getestet ist `mcpcheck` bisher unter Linux, nicht unter macOS und Windows.
+Getestet ist `mcpcheck` unter Linux. Unter macOS lief bisher nur die Messung mit Claude, unter Windows nichts.
 
 ## Benutzung
 
@@ -106,7 +106,7 @@ Feste Regeln übersehen umschriebene Anweisungen. Mit `--llm` liest zusätzlich 
 - Ein Sprachmodell kann irren und bei jedem Lauf anders urteilen. Ein Befund braucht deshalb ein wörtliches Zitat aus dem Text, sonst wird er zum Hinweis.
 - `mcpcheck` ruft nur dein eigenes Claude Code auf. Für Produkte und Dienste verlangt Anthropic [API-Schlüssel](https://code.claude.com/docs/en/legal-and-compliance), das unterstützt `mcpcheck` nicht.
 
-Wie viel das Sprachmodell zusätzlich findet, ist noch nicht gemessen.
+Wie viel das zusätzlich findet, steht unter [Messwerte](#messwerte).
 
 ### In Skripten
 
@@ -171,6 +171,12 @@ Gemessen an Fällen, die beim Verbessern der Regeln zurückgelegt waren. Ziel si
 - Zusätzlich liefen 41 verbreitete Server im Container. 33 gaben ihre Werkzeuge heraus, zusammen 517. Darin gab es keinen Befund und drei Hinweise von R10 (`everything`, `github`, `notion`). Die Fähigkeiten sind bei `github` und `notion` tatsächlich vorhanden, bei `everything`, einem Testserver, ist der Hinweis falsch. Diese Server dienten auch zum Nachschärfen von R10.
 
 Nachrechnen: `uv run python messung/messen.py --endmessung`. Verfahren und Quellen: [messung/README.md](messung/README.md)
+
+### Mit Sprachmodell
+
+<!-- sprachmodell:anfang -->
+noch nicht gemessen
+<!-- sprachmodell:ende -->
 
 ## Grenzen
 
