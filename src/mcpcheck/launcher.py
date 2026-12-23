@@ -10,6 +10,7 @@ from typing import Literal
 _PYTHON_PACKAGE = re.compile(r"([A-Za-z0-9][\w.-]*)(\[[\w,.-]+\])?((?:[=<>!~]=?=?[\w.*+!-]+,?)*)", re.ASCII)
 _NODE_PACKAGE = re.compile(r"((?:@[a-z0-9~][\w.~-]*/)?[a-z0-9~][\w.~-]*)(?:@[\w.^~*+-]+)?", re.ASCII | re.IGNORECASE)
 _EXECUTABLE = re.compile(r"[A-Za-z0-9_][\w.-]*", re.ASCII)
+_NPX_ALIASES = {("npm", "exec"), ("npm", "x"), ("pnpm", "dlx"), ("yarn", "dlx"), ("bun", "x")}
 
 
 class UnsupportedLauncher(ValueError):
@@ -24,13 +25,33 @@ class Launch:
     args: tuple[str, ...]
 
 
+def program_name(command: str) -> str:
+    """`C:\\bin\\NPX.cmd` wird zu `npx`."""
+    return re.sub(r"\.(exe|cmd)$", "", re.split(r"[/\\]", command)[-1].lower())
+
+
+def unwrap(command: str, args: list[str]) -> tuple[str, list[str]]:
+    """Entfernt die unter Windows übliche Hülle `cmd /c`. Der Rest der Argumente bleibt am Ende gleich."""
+    if program_name(command) == "cmd":
+        rest = list(args)
+        while rest and rest[0].startswith("/"):
+            rest.pop(0)
+        if rest:
+            return rest[0], rest[1:]
+    return command, args
+
+
 def parse_launch(command: str, args: list[str]) -> Launch:
-    program = re.split(r"[/\\]", command)[-1].lower()
-    program = re.sub(r"\.(exe|cmd)$", "", program)
+    command, args = unwrap(command, args)
+    program = program_name(command)
     if program == "uvx":
         return _parse_uvx(args)
-    if program == "npx":
+    if (program, *args[:2]) == ("uv", "tool", "run"):
+        return _parse_uvx(args[2:])
+    if program in {"npx", "bunx"}:
         return _parse_npx(args)
+    if (program, *args[:1]) in _NPX_ALIASES:
+        return _parse_npx(args[1:])
     raise UnsupportedLauncher("nur uvx und npx werden bisher unterstützt")
 
 
@@ -40,6 +61,8 @@ def _split(args: list[str], value_options: set[str], flags: set[str]) -> tuple[s
     rest = list(args)
     while rest and rest[0].startswith("-"):
         option, separator, value = rest.pop(0).partition("=")
+        if option == "--":
+            break
         if option in flags and not separator:
             continue
         if option not in value_options or package is not None:

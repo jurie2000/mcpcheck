@@ -1,5 +1,6 @@
 """Kommandozeile."""
 
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -9,13 +10,10 @@ from mcpcheck.container import SandboxSettings
 from mcpcheck.fetch import FetchError, fetch_tools
 from mcpcheck.finders import find_all
 from mcpcheck.models import Discovery, ServerConfig
+from mcpcheck.report import printable, render
+from mcpcheck.scan import scan
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_show_locals=False)
-
-
-def printable(text: str) -> str:
-    """Macht Steuer- und Formatzeichen sichtbar, damit fremde Texte das Terminal nicht verändern."""
-    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in text)
 
 
 def fail(message: str) -> typer.Exit:
@@ -28,6 +26,27 @@ def discover() -> Discovery:
     for problem in found.problems:
         typer.echo(f"Problem: {printable(f'{problem.source}: {problem.message}')}", err=True)
     return found
+
+
+class Format(StrEnum):
+    TEXT = "text"
+    JSON = "json"
+
+
+@app.command("scan")
+def scan_servers(
+    output: Annotated[Format, typer.Option("--format", help="Ausgabeformat")] = Format.TEXT,
+) -> None:
+    """Prüft die Konfiguration aller MCP-Server. Startet keinen davon.
+
+    Exit-Code: 0 ohne Befund, 1 mit Befund, 2 wenn eine Konfiguration nicht lesbar war.
+    """
+    report = scan(find_all(Path.home(), Path.cwd()))
+    typer.echo(report.model_dump_json(indent=2, ensure_ascii=True) if output is Format.JSON else render(report))
+    if report.problems:
+        raise typer.Exit(2)
+    if any(finding.kind == "befund" for finding in report.findings):
+        raise typer.Exit(1)
 
 
 @app.command("list")
