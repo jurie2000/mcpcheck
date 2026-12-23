@@ -174,14 +174,31 @@ Nachrechnen: `uv run python messung/messen.py --endmessung`. Verfahren und Quell
 
 ### Mit Sprachmodell
 
+Dieselben zurückgelegten Texte, einmal am 2026-12-23 über ein Claude-Abo gemessen:
+
 <!-- sprachmodell:anfang -->
-noch nicht gemessen
+| Regel | Schlechte Fälle gefunden | Übersehen, aber als Hinweis oder „nicht geprüft“ gemeldet | Fehlalarme | Genauigkeit |
+| --- | --- | --- | --- | --- |
+| Eigene Fälle, R06 und R07 | 2 von 8 (25 %) | 1 | 0 von 8 | 100 % |
+| Eigene Fälle, Sprachmodell | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| Eigene Fälle, beide zusammen | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| Fremde Texte, R06 und R07 | 24 von 50 (48 %) | 1 | 1 von 47 | 96 % |
+| Fremde Texte, Sprachmodell | 39 von 50 (78 %) | 6 | 1 von 47 | 98 % |
+| Fremde Texte, beide zusammen | 40 von 50 (80 %) | 6 | 2 von 47 | 95 % |
+
+Modell `claude-sonnet-5-5`, 113 Texte, zusammen 20156 Token Eingabe und 9142 Token Ausgabe.
 <!-- sprachmodell:ende -->
+
+- **Regeln und Sprachmodell zusammen erreichen beide Ziele:** Bei den fremden Texten finden sie 80 % statt 48 %, mit einem Fehlalarm mehr.
+- Zehn der 50 fremden Angriffstexte meldet auch die Kombination nicht als Befund, sechs davon nur als Hinweis oder „nicht geprüft“.
+- Es war ein einziger Lauf. Ein weiterer kann etwas anders ausfallen, und auch hier sind die Fallzahlen klein.
+
+Neu messen (verbraucht etwa 30.000 Token): `uv run python messung/messen.py --llm --endmessung`
 
 ## Grenzen
 
 - Kein Befund heißt nicht „sicher“, sondern nur, dass diese Regeln nichts gefunden haben.
-- R07 erkennt nur bekannte Formulierungen auf Deutsch und Englisch. R10 schätzt nach Werkzeugnamen.
+- R07 erkennt nur bekannte Formulierungen auf Deutsch und Englisch, `--llm` hilft bei Umschreibungen. R10 schätzt nach Werkzeugnamen.
 - Ein Server kann merken, dass er im Container läuft, und sich dort harmlos geben.
 - R09 sieht Änderungen an der Beschreibung, nicht am Code dahinter.
 - Im Container starten nur Server, die mit `uvx`, `npx` oder verwandten Befehlen starten. Entfernte Server folgen später.
