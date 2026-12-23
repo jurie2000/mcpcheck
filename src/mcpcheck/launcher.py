@@ -23,6 +23,7 @@ class Launch:
     package: str
     executable: str
     args: tuple[str, ...]
+    extra_packages: tuple[str, ...] = ()
 
 
 def program_name(command: str) -> str:
@@ -78,6 +79,7 @@ def _split(args: list[str], value_options: set[str], flags: set[str]) -> tuple[s
 
 
 def _parse_uvx(args: list[str]) -> Launch:
+    args, extra = _take_extras(args)
     package, rest = _split(args, {"--from"}, set())
     target = rest.pop(0)
     spec = package or target
@@ -87,7 +89,29 @@ def _parse_uvx(args: list[str]) -> Launch:
     match = _PYTHON_PACKAGE.fullmatch(spec)
     if match is None:
         raise UnsupportedLauncher("Paket kommt nicht von PyPI oder ist ungültig")
-    return Launch("python", spec, _executable(target if package else match[1]), tuple(rest))
+    return Launch("python", spec, _executable(target if package else match[1]), tuple(rest), extra)
+
+
+def _take_extras(args: list[str]) -> tuple[list[str], tuple[str, ...]]:
+    """Sammelt `--with` ein und überspringt `--python`. Der Container hat seine eigene Python-Version."""
+    rest, extra = list(args), []
+    kept = []
+    while rest and rest[0].startswith("-"):
+        option, separator, value = rest.pop(0).partition("=")
+        if option not in {"--with", "--python", "-p"}:
+            kept.append(f"{option}{separator}{value}")
+            if option == "--from" and not separator and rest:
+                kept.append(rest.pop(0))
+            continue
+        if not separator:
+            if not rest:
+                raise UnsupportedLauncher(f"Option {option} ohne Wert")
+            value = rest.pop(0)
+        if option == "--with":
+            if _PYTHON_PACKAGE.fullmatch(value) is None:
+                raise UnsupportedLauncher("Zusatzpaket kommt nicht von PyPI oder ist ungültig")
+            extra.append(value)
+    return kept + rest, tuple(extra)
 
 
 def _parse_npx(args: list[str]) -> Launch:

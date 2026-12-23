@@ -23,7 +23,7 @@ _KNOWN_FORMATS = re.compile(
 )
 _WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+")
 _SECRET_WORDS = {
-    *("token", "secret", "password", "passwd", "passphrase", "pwd", "apikey", "pat"),
+    *("token", "secret", "password", "passwd", "pass", "passphrase", "pwd", "apikey", "pat"),
     *("credential", "credentials", "authorization", "cookie"),
 }
 _KEY_KINDS = {
@@ -31,9 +31,13 @@ _KEY_KINDS = {
     *("encryption", "signing", "master", "account"),
 }
 _VARIABLE = re.compile(r"\$\{[^}]*\}|\$\w+|%\w+%")
-_PLACEHOLDER = re.compile(r"[<>]|your|changeme|change_me|example|placeholder|xxx|dein|\*\*\*", re.IGNORECASE)
+_PLACEHOLDER = re.compile(
+    r"[<>]|your|changeme|change_me|example|placeholder|insert|replace|todo|xxx|dein|\.\.\.|\*\*\*", re.IGNORECASE
+)
 _PATH = re.compile(r"(~|\.{1,2}|[A-Za-z]:)?([/\\][\w. -]+)+")
-_ASSIGNMENT = re.compile(r"-{0,2}([A-Za-z][\w.-]*)(?:=|:\s+)(.*)", re.DOTALL)
+_ASSIGNMENT = re.compile(r"-{0,2}([A-Za-z][\w.-]*)(?:=|:\s*)(.*)", re.DOTALL)
+
+_SCRIPT_ASSIGNMENT = re.compile(r"(?:^|[\s;&])([A-Za-z_]\w*)=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)")
 
 
 class PlaintextSecret(Rule):
@@ -60,7 +64,10 @@ class PlaintextSecret(Rule):
 
 def _is_secret_assignment(arg: str) -> bool:
     match = _ASSIGNMENT.fullmatch(arg)
-    return match is not None and _is_secret(match[1], match[2])
+    if match is not None and _is_secret(match[1], match[2]):
+        return True
+    # Ein Shell-Skript steht als ein einziges Argument da und kann mitten im Text Variablen setzen.
+    return any(_is_secret(name, value.strip("\"'")) for name, value in _SCRIPT_ASSIGNMENT.findall(arg))
 
 
 def _is_secret(name: str, value: str) -> bool:

@@ -47,3 +47,11 @@ def test_extra_docker_arguments_only_apply_to_install() -> None:
 def test_python_server_starts_in_writable_folder() -> None:
     command = make().run_command()
     assert command[command.index("-w") + 1] == "/tmp"
+
+
+def test_extra_packages_are_installed() -> None:
+    server = make()._server
+    launch = parse_launch("uvx", ["--with", "pandas==2.0", "srv==1.0"])
+    command = Sandbox(server, launch, SandboxSettings()).install_command()
+    assert command[-2:] == ["srv==1.0", "pandas==2.0"]
+    assert '"$@"' in " ".join(command)

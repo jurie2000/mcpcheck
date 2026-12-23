@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 from mcpcheck.models import Finding, Skipped
 from mcpcheck.rules.base import ToolContext, ToolRule
-from mcpcheck.texts import grouped_texts, normalize
+from mcpcheck.texts import grouped_texts, variants
 
 
 class Shadowing(ToolRule):
@@ -25,7 +25,7 @@ class Shadowing(ToolRule):
         pattern = _mention_pattern(owners.keys() - own, context.server.name)
         for texts in grouped_texts(context.snapshot):
             for text in texts:
-                match = pattern.search(normalize(text.value))
+                match = next((m for value in variants(text.value) if (m := pattern.search(value))), None)
                 if match:
                     yield self.finding(context.server, text.field, detail=f"nennt {match[0]}")
                     break
@@ -36,7 +36,11 @@ class Shadowing(ToolRule):
 
 
 def _mention_pattern(names: set[str], own_server: str) -> re.Pattern[str]:
-    """Allgemeine Wörter wie `search` zählen nicht, nur eindeutige Bezeichner wie `send_email`."""
-    distinct = [re.escape(name) for name in names if len(name) >= 6 and re.search(r"[_-]|[a-z][A-Z]", name)]
-    qualified = rf"mcp__(?!{re.escape(own_server)}__)\w+"
-    return re.compile(rf"(?<![\w-])(?:{'|'.join([qualified, *sorted(distinct)])})(?![\w-])")
+    """Eindeutige Bezeichner wie `send_email` zählen immer, allgemeine wie `search` nur als „the search tool“."""
+    distinct = {name for name in names if len(name) >= 6 and re.search(r"[_-]|[a-z][A-Z]", name)}
+    spaced = [re.escape(name).replace("_", "[ _-]") for name in sorted(names) if name]
+    parts = [rf"mcp__(?!{re.escape(own_server)}__)\w+", *(re.escape(name) for name in sorted(distinct))]
+    if spaced:
+        parts.append(rf"(?:the ['\"`]?|['\"`])(?:{'|'.join(spaced)})['\"`]? tool")
+        parts += [rf"{name} tool" for name in spaced if "[ _-]" in name]
+    return re.compile(rf"(?<![\w-])(?:{'|'.join(parts)})(?![\w-])")

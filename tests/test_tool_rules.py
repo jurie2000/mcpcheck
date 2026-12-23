@@ -162,3 +162,20 @@ def test_tool_rules_stay_fast_on_hostile_input() -> None:
 def test_r10_browser_console_and_requests_are_not_private_data() -> None:
     tools = [tool("list_console_messages"), tool("navigate_page"), tool("get_network_request")]
     assert run("R10", *tools) == []
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        # Aus verbreiteten Servern: Browserreiter, gespeicherte Suchen und eigene Projektadressen sind nicht privat.
+        ["navigate_page", "list_pages", "upload_file"],
+        ["get_issue_activity", "update_issue", "create_explore_saved_query", "get_explore_saved_query"],
+        ["get_project_url", "execute_sql"],
+    ],
+)
+def test_r10_ignores_ordinary_tools_of_popular_servers(names: list[str]) -> None:
+    assert run("R10", *(tool(name) for name in names)) == []
+
+
+def test_r10_knows_common_names_for_database_access() -> None:
+    assert kinds(run("R10", tool("read_query"), tool("open_url"))) == ["hinweis"]

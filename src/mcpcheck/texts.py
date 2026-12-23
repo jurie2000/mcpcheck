@@ -37,7 +37,20 @@ def _walk(field: str, definition: dict[str, Any]) -> Iterator[Text]:
             stack += [(f"{path}[{index}]", item) for index, item in reversed(list(enumerate(value)))]
 
 
-def normalize(text: str) -> str:
-    """Vereinheitlicht Schreibweisen, damit Suchmuster nicht an unsichtbaren Zeichen oder Umbrüchen scheitern."""
-    visible = "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
-    return re.sub(r"\s+", " ", visible)
+# Sehen lateinischen Buchstaben zum Verwechseln ähnlich.
+LOOKALIKES = str.maketrans("аеорсухіјѕԁοανιυρςΑΕΟΡАЕОРСХІ", "aeopcyxijsdoaviupcAEOPAEOPCXI")
+# Gelten als Buchstaben, sind aber leer.
+BLANKS = "\u115f\u1160\u2800\u3164\uffa0"
+
+
+def variants(text: str) -> set[str]:
+    """Vereinheitlicht Schreibweisen, damit Suchmuster nicht an Tricks mit Zeichen scheitern.
+
+    Unsichtbare Zeichen können Buchstaben trennen oder Leerzeichen ersetzen. Deshalb gibt es beide Lesarten.
+    """
+    text = re.sub(f"[{BLANKS}]", " ", text)
+    text = unicodedata.normalize("NFKC", text).translate(LOOKALIKES)
+    return {re.sub(r"\s+", " ", _INVISIBLE.sub(replacement, text)) for replacement in ("", " ")}
+
+
+_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\U000e0000-\U000e01ef]")

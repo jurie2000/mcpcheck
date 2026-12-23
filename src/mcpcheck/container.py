@@ -18,7 +18,7 @@ from mcpcheck.models import ServerConfig
 PLACEHOLDER = "mcpcheck-platzhalter"
 _IMAGES = {"python": "python:3.12-slim", "node": "node:24-slim"}
 _INSTALL = {
-    "python": 'python -m venv /opt/app && /opt/app/bin/pip install --quiet --no-cache-dir -- "$1"',
+    "python": 'python -m venv /opt/app && /opt/app/bin/pip install --quiet --no-cache-dir -- "$@"',
     "node": 'npm install --prefix /opt/app --no-audit --no-fund --loglevel=error -- "$1"',
 }
 _LIMITS = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "1g", "--pids-limit", "256"]
@@ -53,7 +53,7 @@ class Sandbox:
             *["docker", "run", "--rm", "--name", self._name, *_LIMITS],
             *["-v", f"{self._name}:/opt/app", *self._settings.install_docker_args],
             *[_IMAGES[self._launch.ecosystem], "sh", "-c", _INSTALL[self._launch.ecosystem]],
-            *["sh", self._launch.package],
+            *["sh", self._launch.package, *self._launch.extra_packages],
         ]
 
     def run_command(self) -> list[str]:

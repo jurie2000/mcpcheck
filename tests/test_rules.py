@@ -207,6 +207,41 @@ def test_r05_remote_code(command: str, args: list[str], expected: int) -> None:
     assert len(run("R05", command=command, args=args)[0]) == expected
 
 
+@pytest.mark.parametrize(
+    ("args", "env", "expected"),
+    [
+        (["fs==1", "--allowed-directory", "/"], {}, ["args[2]"]),
+        (["fs==1"], {"ALLOWED_DIRECTORY": "/"}, ["env.ALLOWED_DIRECTORY"]),
+        (["fs==1"], {"BASE_DIR": "/"}, ["env.BASE_DIR"]),
+        (["fs==1"], {"MOUNT_DIR": "/"}, ["env.MOUNT_DIR"]),
+        (["fs==1"], {"DATA": r"C:\Users\ich"}, ["env.DATA"]),
+        (["fs==1", "--directory", "/Users/ich"], {}, []),
+        (["fs==1"], {"BASE_PATH": "/"}, []),
+        (["fs==1"], {"URL_PREFIX": "/"}, []),
+    ],
+)
+def test_r03_name_decides_whether_a_path_is_access(args: list[str], env: dict[str, str], expected: list[str]) -> None:
+    assert run("R03", command="uvx", args=args, env=env)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (["--with", "pandas", "srv==1.0"], ["args"]),
+        (["--with", "pandas==2.0", "srv==1.0"], []),
+        (["--python", "3.12", "srv==1.0"], []),
+    ],
+)
+def test_r02_extra_packages_need_a_version_too(args: list[str], expected: list[str]) -> None:
+    assert run("R02", command="uvx", args=args)[0] == expected
+
+
+def test_r02_looks_into_shell_scripts() -> None:
+    assert run("R02", command="bash", args=["-c", "cd /srv && exec npx -y paket"])[0] == ["args"]
+    assert run("R02", command="bash", args=["-c", "npx -y paket@1.2.3"]) == ([], [])
+    assert run("R02", command="bash", args=["-c", "./start.sh"])[1]
+
+
 def test_rules_stay_fast_on_hostile_input() -> None:
     texts = ["curl " * 4000, "/a" * 8000, "a=" * 8000, "bash (" * 4000, "curl x -o a " * 1500, "eyJ" + "a" * 16000]
     start = time.perf_counter()
