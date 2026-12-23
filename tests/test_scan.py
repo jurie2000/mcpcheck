@@ -41,7 +41,7 @@ def test_clean_text_report_never_says_safe(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.chdir(EXAMPLES / "sauber")
     result = runner.invoke(app, ["scan"])
     assert result.exit_code == 0
-    assert "mit diesen Regeln nichts gefunden" in result.output
+    assert "Mit diesen Regeln nichts gefunden" in result.output
     assert "Werkzeuge nicht geprüft" in result.output
 
 

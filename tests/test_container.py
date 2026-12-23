@@ -42,3 +42,8 @@ def test_extra_docker_arguments_only_apply_to_install() -> None:
     sandbox = make(SandboxSettings(install_docker_args=("--network", "host")))
     assert "host" in sandbox.install_command()
     assert "host" not in sandbox.run_command()
+
+
+def test_python_server_starts_in_writable_folder() -> None:
+    command = make().run_command()
+    assert command[command.index("-w") + 1] == "/tmp"
