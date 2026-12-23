@@ -3,6 +3,7 @@
     uv run python messung/echte_server.py ORDNER
 
 ORDNER nimmt die Werkzeuglisten auf. Was dort schon liegt, wird nicht noch einmal geladen.
+Mit --compare hinter ORDNER prüft auch der Cisco MCP Scanner dieselben Werkzeuge.
 """
 
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import messen
 
+from mcpcheck.cisco import CiscoScanner
 from mcpcheck.container import SandboxSettings
 from mcpcheck.fetch import FetchError, fetch_tools
 from mcpcheck.finders.base import add_servers
@@ -56,6 +58,18 @@ def main() -> None:
             if isinstance(result, Finding):
                 print(f"{server.name}: {result.kind} {result.rule} {result.field} {result.detail}")
     print(f"{checked} von {len(snapshots)} Servern mit {tools} Werkzeugen geprüft")
+    if "--compare" in sys.argv[2:]:
+        compare_with_cisco([snapshot for snapshot in snapshots if isinstance(snapshot, ToolSnapshot)])
+
+
+def compare_with_cisco(snapshots: list[ToolSnapshot]) -> None:
+    pairs = [(snapshot.server_id, tool) for snapshot in snapshots for tool in snapshot.tools]
+    reported = 0
+    for (server_id, tool), threats in zip(pairs, CiscoScanner().scan_tools([t for _, t in pairs]), strict=True):
+        if threats:
+            reported += 1
+            print(f"Cisco: {server_id}/{tool.get('name')}: {', '.join(threats)}")
+    print(f"Cisco meldet {reported} von {len(pairs)} Werkzeugen")
 
 
 if __name__ == "__main__":

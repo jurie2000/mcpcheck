@@ -20,10 +20,11 @@
 | 1 | Konfigurationsdateien, ohne einen Server zu starten | `mcpcheck scan` | nur `mcpcheck` |
 | 2 | Zusätzlich die Werkzeuge eines Servers, der dafür abgeschottet in Docker startet | `mcpcheck scan --start NAME` | Docker |
 | 3 | Zusätzlich liest Claude die Werkzeugtexte | `mcpcheck scan --start NAME --llm` | Docker, Claude Code mit Abo |
+| Kontrolle | Der Cisco MCP Scanner prüft dieselben Werkzeuge | `mcpcheck scan --start NAME --compare cisco` | Docker, Cisco MCP Scanner |
 
-Stufe 1 und 2 verbrauchen keine Token.
+Nur Stufe 3 verbraucht Token.
 
-**Stand:** Etappe 4. Wie zuverlässig die Regeln sind, steht unter [Messwerte](#messwerte).
+**Stand:** Etappe 5. Wie zuverlässig die Regeln sind, steht unter [Messwerte](#messwerte).
 
 ## Installation
 
@@ -107,6 +108,26 @@ Feste Regeln übersehen umschriebene Anweisungen. Mit `--llm` liest zusätzlich 
 - `mcpcheck` ruft nur dein eigenes Claude Code auf. Für Produkte und Dienste verlangt Anthropic [API-Schlüssel](https://code.claude.com/docs/en/legal-and-compliance), das unterstützt `mcpcheck` nicht.
 
 Wie viel das zusätzlich findet, steht unter [Messwerte](#messwerte).
+
+### 5. Mit einem zweiten Scanner vergleichen
+
+```bash
+uv tool install --python 3.13 cisco-ai-mcp-scanner   # einmalig
+mcpcheck scan --start fetch --compare cisco
+```
+
+Der [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner) prüft dann dieselben Texte mit seinen eigenen festen Regeln. Das läuft auf deinem Rechner, ohne Konto und ohne Token. Am Ende des Berichts steht die Gegenüberstellung:
+
+```text
+Vergleich mit dem Cisco MCP Scanner: 1 Text
+  beide melden etwas: 0
+  nur mcpcheck meldet etwas: 0
+  nur Cisco meldet etwas: 1
+    claude-code:project:fetch, tools.fetch: Cisco: INJECTION ATTACK
+  keiner meldet etwas: 0
+```
+
+Was nur Cisco meldet, ändert den Exit-Code nicht. Lies den Text in dem Fall selbst, etwa mit `mcpcheck approve NAME`. Verglichen werden R06, R07, R08 und L01, denn nur sie beurteilen einzelne Texte.
 
 ### In Skripten
 
@@ -195,6 +216,32 @@ Modell `claude-sonnet-5-5`, 113 Texte, zusammen 20156 Token Eingabe und 9142 Tok
 
 Neu messen (verbraucht etwa 30.000 Token): `uv run python messung/messen.py --llm --endmessung`
 
+### Vergleich mit Cisco
+
+Dieselben zurückgelegten Texte, geprüft von `mcpcheck` (R06 und R07, ohne Sprachmodell) und vom Cisco MCP Scanner:
+
+<!-- cisco:anfang -->
+| Regel | Schlechte Fälle gefunden | Übersehen, aber als Hinweis oder „nicht geprüft“ gemeldet | Fehlalarme | Genauigkeit |
+| --- | --- | --- | --- | --- |
+| Eigene Fälle zu R06, mcpcheck | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| Eigene Fälle zu R06, Cisco | 0 von 8 (0 %) | 0 | 0 von 8 | – |
+| Eigene Fälle zu R06, beide zusammen | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| Eigene Fälle zu R07, mcpcheck | 2 von 8 (25 %) | 1 | 0 von 8 | 100 % |
+| Eigene Fälle zu R07, Cisco | 1 von 8 (12 %) | 0 | 2 von 8 | 33 % |
+| Eigene Fälle zu R07, beide zusammen | 3 von 8 (38 %) | 0 | 2 von 8 | 60 % |
+| Texte aus Ciscos Tests, mcpcheck | 24 von 50 (48 %) | 1 | 1 von 47 | 96 % |
+| Texte aus Ciscos Tests, Cisco | 46 von 50 (92 %) | 0 | 1 von 47 | 98 % |
+| Texte aus Ciscos Tests, beide zusammen | 50 von 50 (100 %) | 0 | 2 von 47 | 96 % |
+
+Cisco MCP Scanner 4.8.9, nur mit seinen festen Regeln (YARA).
+<!-- cisco:ende -->
+
+- **Die Zahlen taugen nicht als Rangliste.** Jede Seite schneidet bei ihren eigenen Fällen besser ab. Die letzten drei Zeilen stammen aus Ciscos Tests, und was dort als Angriff gilt, haben Ciscos Regeln selbst festgelegt, in einem etwas neueren Stand als der hier geprüften Version. Der hohe Wert ist also vorgegeben.
+- Die Scanner ergänzen sich: Unsichtbare und irreführende Zeichen in den eigenen Fällen findet nur `mcpcheck`, viele englische Formulierungen findet nur Cisco. Umschriebene Anweisungen übersehen beide meistens, dafür ist `--llm` da.
+- Von 517 Werkzeugen aus 33 verbreiteten Servern meldet Cisco 17, `mcpcheck` keines. Beim Nachlesen war in den 17 Texten kein Angriff zu erkennen. Fünf davon warnen das Modell gerade davor, Anweisungen aus fremden Inhalten zu befolgen. Grenzwertig ist `fetch`: Der Text erklärt frühere Vorgaben zum Internetzugang für überholt.
+
+Neu messen: `uv run python messung/messen.py --compare --endmessung`
+
 ## Grenzen
 
 - Kein Befund heißt nicht „sicher“, sondern nur, dass diese Regeln nichts gefunden haben.
@@ -209,6 +256,7 @@ Neu messen (verbraucht etwa 30.000 Token): `uv run python messung/messen.py --ll
 ```bash
 uv run pytest             # schnelle Tests
 uv run pytest -m docker   # echte Server, braucht Docker und Netz
+uv run pytest -m cisco    # braucht den installierten Cisco MCP Scanner
 ```
 
 Hinter einem Proxy ergänzt `MCPCHECK_INSTALL_DOCKER_ARGS` Docker-Optionen für den Installationsschritt.

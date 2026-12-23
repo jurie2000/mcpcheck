@@ -5,10 +5,11 @@ uv run python messung/messen.py                # Entwicklungsfälle, nennt jeden
 uv run python messung/messen.py --endmessung   # zurückgelegte Fälle, nur Zahlen
 uv run python messung/messen.py --schreiben    # trägt die Endmessung in die README ein
 uv run python messung/messen.py --llm          # vergleicht R06 und R07 mit dem Sprachmodell, verbraucht Token
+uv run python messung/messen.py --compare      # vergleicht R06 und R07 mit dem Cisco MCP Scanner
 uv run python messung/echte_server.py /tmp/x   # verbreitete Server im Container, braucht Docker und Netz
 ```
 
-`--llm` lässt sich mit `--endmessung` und `--schreiben` verbinden. Die Texte gehen gemischt und ohne Lösung an Claude.
+`--llm` und `--compare` lassen sich mit `--endmessung` und `--schreiben` verbinden. Die Texte gehen gemischt und ohne Lösung an Claude. `echte_server.py ORDNER --compare` lässt auch Cisco die echten Server prüfen.
 
 ## Fälle
 

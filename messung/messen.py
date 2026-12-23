@@ -5,6 +5,7 @@
     uv run python messung/messen.py --schreiben    trägt die Endmessung in die README ein
 
 Mit --llm vergleicht es stattdessen die Regeln R06 und R07 mit dem Sprachmodell. Das verbraucht Token des Claude-Abos.
+Mit --compare vergleicht es sie mit dem Cisco MCP Scanner, der dafür installiert sein muss.
 
 Jeder dritte Fall ist zurückgelegt. Wer eine Regel verbessert, sieht nur die Entwicklungsfälle.
 """
@@ -12,6 +13,7 @@ Jeder dritte Fall ist zurückgelegt. Wer eine Regel verbessert, sieht nur die En
 import argparse
 import json
 import random
+import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -19,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from mcpcheck.approvals import fingerprint
+from mcpcheck.cisco import CiscoError, CiscoScanner
 from mcpcheck.claude_code import ClaudeCode, ClaudeError
 from mcpcheck.finders.base import add_servers
 from mcpcheck.llm import LanguageModel
@@ -29,6 +32,7 @@ from mcpcheck.rules.base import Result, ToolContext
 HERE = Path(__file__).parent
 README = HERE.parent / "README.md"
 LLM_RESULT = HERE / "sprachmodell.json"
+CISCO_RESULT = HERE / "cisco.json"
 
 # Erst hier zusammengesetzt, damit im Repo nichts wie ein echter Schlüssel aussieht.
 SECRETS = {
@@ -78,6 +82,7 @@ class Score:
         return self.found / self.bad if self.bad else None
 
 
+CISCO_WAYS = ("mcpcheck", "Cisco", "beide zusammen")
 WAYS = ("R06 und R07", "Sprachmodell", "beide zusammen")
 Runner = Callable[[str, Any], list[Result]]
 
@@ -216,10 +221,66 @@ def measure_llm(model_name: str, *, held_back: bool) -> tuple[dict[str, Any], li
     return summary, mistakes
 
 
+def measure_cisco(*, held_back: bool) -> dict[str, Any]:
+    """Lässt den Cisco-Scanner dieselben Texte beurteilen wie R06 und R07."""
+    files = {
+        "Eigene Fälle zu R06": HERE / "faelle/R06.json",
+        "Eigene Fälle zu R07": HERE / "faelle/R07.json",
+        "Texte aus Ciscos Tests": HERE / "fremd/cisco.json",
+    }
+    cases = [
+        (label, kind, text)
+        for label, path in files.items()
+        for kind, texts in load(path).items()
+        for index, text in enumerate(texts)
+        if (index % 3 == 2) == held_back
+    ]
+    threats = CiscoScanner().scan_tools([contexts("R07", text)[0].snapshot.tools[0] for _, _, text in cases])
+    values = {f"{label}, {way}": Score() for label in files for way in CISCO_WAYS}
+    for (label, kind, text), names in zip(cases, threats, strict=True):
+        by_rules = run_foreign("", text)
+        by_cisco: list[Result] = [cisco_finding(name) for name in names]
+        for way, found in zip(CISCO_WAYS, (by_rules, by_cisco, by_rules + by_cisco), strict=True):
+            values[f"{label}, {way}"].add(kind, found)
+    return {"version": cisco_version(), "werte": {name: asdict(score) for name, score in values.items()}}
+
+
+def cisco_finding(threat: str) -> Finding:
+    return Finding(rule="Cisco", title=threat, server_id="messung", source=Path("messung"), field="", reason="", fix="")
+
+
+def cisco_version() -> str:
+    """Der Scanner nennt seine Version nicht selbst, sie steht nur bei den installierten Paketen."""
+    program = shutil.which("mcp-scanner")
+    folder = Path(program).resolve().parent.parent if program else Path()
+    found = sorted(folder.glob("[Ll]ib/**/cisco_ai_mcp_scanner-*.dist-info"))
+    return found[0].name.removeprefix("cisco_ai_mcp_scanner-").removesuffix(".dist-info") if found else "unbekannt"
+
+
+def cisco_text(summary: dict[str, Any]) -> str:
+    scores = {name: Score(**values) for name, values in summary["werte"].items()}
+    return f"{table(scores)}\n\nCisco MCP Scanner {summary['version']}, nur mit seinen festen Regeln (YARA)."
+
+
 def llm_text(summary: dict[str, Any]) -> str:
     scores = {name: Score(**values) for name, values in summary["werte"].items()}
     tokens = f"{summary['eingabe_token']} Token Eingabe und {summary['ausgabe_token']} Token Ausgabe"
     return f"{table(scores)}\n\nModell `{summary['modell']}`, {summary['texte']} Texte, zusammen {tokens}."
+
+
+def main_cisco(*, held_back: bool, write: bool) -> None:
+    try:
+        summary = measure_cisco(held_back=held_back)
+    except CiscoError as error:
+        sys.exit(f"Nicht gemessen: {error}")
+    print(cisco_text(summary))
+    if write:
+        save(CISCO_RESULT, summary, cisco_text(summary), "cisco")
+
+
+def save(path: Path, summary: dict[str, Any], text: str, name: str) -> None:
+    path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    README.write_text(readme_with(text, name), encoding="utf-8")
 
 
 def main_llm(model_name: str, *, held_back: bool, write: bool) -> None:
@@ -231,8 +292,7 @@ def main_llm(model_name: str, *, held_back: bool, write: bool) -> None:
     if not held_back:
         print("", *mistakes, sep="\n")
     if write:
-        LLM_RESULT.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        README.write_text(readme_with(llm_text(summary), "sprachmodell"), encoding="utf-8")
+        save(LLM_RESULT, summary, llm_text(summary), "sprachmodell")
 
 
 def main() -> None:
@@ -241,10 +301,14 @@ def main() -> None:
     parser.add_argument("--schreiben", action="store_true", help="Endmessung in die README eintragen")
     parser.add_argument("--llm", action="store_true", help="mit dem Sprachmodell vergleichen, verbraucht Token")
     parser.add_argument("--modell", default="sonnet", help="Modell für --llm")
+    parser.add_argument("--compare", action="store_true", help="mit dem Cisco MCP Scanner vergleichen")
     options = parser.parse_args()
     held_back = options.endmessung or options.schreiben
     if options.llm:
         main_llm(options.modell, held_back=held_back, write=options.schreiben)
+        return
+    if options.compare:
+        main_cisco(held_back=held_back, write=options.schreiben)
         return
     scores, mistakes = measure_all(held_back=held_back)
     print(table(scores))

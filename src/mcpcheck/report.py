@@ -1,6 +1,6 @@
 """Macht aus einem Report lesbaren Text."""
 
-from mcpcheck.models import Finding, Report
+from mcpcheck.models import ComparedText, Finding, Report
 
 
 def printable(text: str) -> str:
@@ -24,6 +24,8 @@ def render(report: Report) -> str:
         lines.append(f"NICHT GEPRÜFT  {printable(f'{problem.source}: {problem.message}')}")
     if report.skipped or report.problems:
         lines.append("")
+    if report.comparison:
+        lines += [*_comparison(report.comparison), ""]
     lines.append(_summary(report))
     if report.tools_not_checked:
         lines.append(f"Werkzeuge nicht geprüft bei {len(report.tools_not_checked)} Servern")
@@ -39,6 +41,24 @@ def render_finding(finding: Finding) -> list[str]:
     if finding.detail:
         lines.append(f"  Detail: {printable(finding.detail)}")
     return [*lines, f"  Grund:  {finding.reason}", f"  Lösung: {finding.fix}"]
+
+
+def _comparison(texts: list[ComparedText]) -> list[str]:
+    both = [text for text in texts if text.mcpcheck and text.cisco]
+    only_own = [text for text in texts if text.mcpcheck and not text.cisco]
+    only_cisco = [text for text in texts if text.cisco and not text.mcpcheck]
+    neither = len(texts) - len(both) - len(only_own) - len(only_cisco)
+    lines = [f"Vergleich mit dem Cisco MCP Scanner: {len(texts)} {'Text' if len(texts) == 1 else 'Texte'}"]
+    for title, group in (
+        ("beide melden etwas", both),
+        ("nur mcpcheck meldet etwas", only_own),
+        ("nur Cisco meldet etwas", only_cisco),
+    ):
+        lines.append(f"  {title}: {len(group)}")
+        for text in group:
+            labels = ", ".join([*text.mcpcheck, *(f"Cisco: {name}" for name in text.cisco)])
+            lines.append(f"    {printable(f'{text.server_id}, {text.field}: {labels}')}")
+    return [*lines, f"  keiner meldet etwas: {neither}"]
 
 
 def _summary(report: Report) -> str:
