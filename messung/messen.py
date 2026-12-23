@@ -148,7 +148,8 @@ def measure_all(*, held_back: bool) -> tuple[dict[str, Score], list[str]]:
 
 def table(scores: dict[str, Score]) -> str:
     lines = [
-        "| Regel | Schlechte Fälle gefunden | Davon nur Hinweis oder „nicht geprüft“ | Fehlalarme | Genauigkeit |",
+        "| Regel | Schlechte Fälle gefunden "
+        "| Übersehen, aber als Hinweis oder „nicht geprüft“ gemeldet | Fehlalarme | Genauigkeit |",
         "| --- | --- | --- | --- | --- |",
     ]
     for name, s in scores.items():

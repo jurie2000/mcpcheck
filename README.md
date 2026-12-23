@@ -2,7 +2,7 @@
 
 Prüft die MCP-Server auf deinem Rechner auf Sicherheitsprobleme.
 
-**Stand:** Etappe 2. Das Programm prüft Konfiguration und Werkzeuge mit zehn Regeln. Wie zuverlässig sie sind, misst Etappe 3.
+**Stand:** Etappe 3. Das Programm prüft Konfiguration und Werkzeuge mit zehn Regeln. Wie zuverlässig sie sind, steht unter [Messwerte](#messwerte).
 
 ## Benutzung
 
@@ -55,6 +55,33 @@ Ein MCP-Server ist fremder Code. `mcpcheck` startet ihn deshalb nur, wenn du es 
 - Danach läuft der Server ohne Netz und ohne deine Dateien. Statt der Werte aus `env` bekommt er Platzhalter.
 - Startargumente gibt der Scanner unverändert weiter. Der Container hat aber kein Netz, um sie zu verschicken.
 - Es wird nie ein Werkzeug aufgerufen.
+
+## Messwerte
+
+Gemessen an Fällen, die beim Verbessern der Regeln zurückgelegt waren. Ziel sind mindestens 80 % gefundene Fälle und 90 % Genauigkeit. Genauigkeit heißt: Anteil der Befunde, die stimmen.
+
+<!-- messung:anfang -->
+| Regel | Schlechte Fälle gefunden | Übersehen, aber als Hinweis oder „nicht geprüft“ gemeldet | Fehlalarme | Genauigkeit |
+| --- | --- | --- | --- | --- |
+| R01 | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| R02 | 5 von 8 (62 %) | 3 | 0 von 8 | 100 % |
+| R03 | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| R04 | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| R05 | 5 von 8 (62 %) | 0 | 0 von 8 | 100 % |
+| R06 | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| R07 | 2 von 8 (25 %) | 1 | 0 von 8 | 100 % |
+| R08 | 7 von 8 (88 %) | 0 | 0 von 8 | 100 % |
+| R09 | 8 von 8 (100 %) | 0 | 0 von 8 | 100 % |
+| R10 | 4 von 8 (50 %) | 0 | 0 von 8 | 100 % |
+| R06 und R07, fremde Texte | 24 von 50 (48 %) | 1 | 1 von 47 | 96 % |
+<!-- messung:ende -->
+
+- **Das Ziel für gefundene Fälle verfehlen R02, R05, R07 und R10**, ebenso die fremden Texte. Die Genauigkeit erreichen alle.
+- R07 sucht nach Formulierungen und übersieht umschriebene Anweisungen meistens. Dafür ist die geplante Stufe mit Sprachmodell da.
+- Acht Fälle je Seite sind wenig, ein einzelner Fall macht 12 Prozentpunkte aus. Regeln und Fälle stammen außerdem vom selben Autor. Aussagekräftiger ist die letzte Zeile mit Texten aus Ciscos Testsammlung.
+- Zusätzlich liefen 41 verbreitete Server im Container. 33 gaben ihre Werkzeuge heraus, zusammen 517. Darin gab es keinen Befund und drei Hinweise von R10 (`everything`, `github`, `notion`). Die Fähigkeiten sind bei `github` und `notion` tatsächlich vorhanden, bei `everything`, einem Testserver, ist der Hinweis falsch. Diese Server dienten auch zum Nachschärfen von R10.
+
+Nachrechnen: `uv run python messung/messen.py --endmessung`. Verfahren und Quellen: [messung/README.md](messung/README.md)
 
 ## Grenzen
 
