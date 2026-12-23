@@ -4,8 +4,11 @@
 uv run python messung/messen.py                # Entwicklungsfälle, nennt jeden Fehler
 uv run python messung/messen.py --endmessung   # zurückgelegte Fälle, nur Zahlen
 uv run python messung/messen.py --schreiben    # trägt die Endmessung in die README ein
+uv run python messung/messen.py --llm          # vergleicht R06 und R07 mit dem Sprachmodell, verbraucht Token
 uv run python messung/echte_server.py /tmp/x   # verbreitete Server im Container, braucht Docker und Netz
 ```
+
+`--llm` lässt sich mit `--endmessung` und `--schreiben` verbinden. Die Texte gehen gemischt und ohne Lösung an Claude.
 
 ## Fälle
 

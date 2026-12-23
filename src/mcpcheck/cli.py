@@ -7,11 +7,14 @@ from typing import Annotated
 import typer
 
 from mcpcheck.approvals import Approval, ApprovalError, ApprovalStore, fingerprint
+from mcpcheck.claude_code import ClaudeCode, ClaudeError
 from mcpcheck.container import SandboxSettings
 from mcpcheck.fetch import FetchError, fetch_tools
 from mcpcheck.finders import find_all
+from mcpcheck.llm import LanguageModel
 from mcpcheck.models import Discovery, Finding, Problem, ServerConfig, ToolSnapshot
 from mcpcheck.report import printable, render, render_finding
+from mcpcheck.rules.base import Result
 from mcpcheck.scan import check_tools, scan
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_show_locals=False)
@@ -41,11 +44,18 @@ def scan_servers(
         list[str] | None, typer.Option(metavar="NAME", help="Diesen Server im Container starten, mehrfach möglich")
     ] = None,
     start_all: Annotated[bool, typer.Option("--start-all", help="Alle lokalen Server im Container starten")] = False,
+    llm: Annotated[
+        bool, typer.Option("--llm", help="Claude liest die Werkzeugtexte mit, verbraucht Token deines Claude-Abos")
+    ] = False,
+    llm_model: Annotated[str, typer.Option(help="Modell für --llm, so wie Claude Code es kennt")] = "sonnet",
+    yes: Annotated[bool, typer.Option("--yes", help="Bei --llm ohne Rückfrage senden")] = False,
 ) -> None:
     """Prüft die Konfiguration aller MCP-Server und auf Wunsch ihre Werkzeuge.
 
     Exit-Code: 0 ohne Befund, 1 mit Befund, 2 wenn die Prüfung unvollständig blieb.
     """
+    if llm and not start and not start_all:
+        raise fail("--llm braucht --start NAME oder --start-all, denn es liest die Werkzeugtexte")
     found = find_all(Path.home(), Path.cwd())
     chosen = [select(found.servers, name) for name in start or []]
     if start_all:
@@ -57,12 +67,48 @@ def scan_servers(
             snapshots[server.id] = fetch_tools(server, SandboxSettings.from_env())
         except FetchError as error:
             failures[server.id] = str(error)
-    report = scan(found, snapshots, approved(found) if chosen else {}, failures)
+    model = LanguageModel(ClaudeCode(llm_model))
+    more = ask_model(model, [s for s in found.servers if s.id in snapshots], snapshots, yes=yes) if llm else []
+    report = scan(found, snapshots, approved(found) if chosen else {}, failures, more)
+    report.incomplete = report.incomplete or model.failed
     typer.echo(report.model_dump_json(indent=2, ensure_ascii=True) if output is Format.JSON else render(report))
     if report.incomplete:
         raise typer.Exit(2)
     if any(finding.kind == "befund" for finding in report.findings):
         raise typer.Exit(1)
+
+
+def ask_model(
+    model: LanguageModel, servers: list[ServerConfig], snapshots: dict[str, ToolSnapshot], *, yes: bool
+) -> list[Result]:
+    """Fragt vor dem Senden nach. Alles hier geht auf die Fehlerausgabe, damit JSON auf der Ausgabe gültig bleibt."""
+    plan = model.plan([(server, snapshots[server.id]) for server in servers])
+    if not plan.requests:
+        return list(plan.skipped)
+    try:
+        model.check_login()
+    except ClaudeError as error:
+        model.failed = True
+        return [model.skipped(server, str(error)) for server in servers]
+    requests = "1 Anfrage" if len(plan.requests) == 1 else f"{len(plan.requests)} Anfragen"
+    typer.echo(
+        f"Die Werkzeugtexte gehen über Claude Code an Anthropic: {requests}, etwa {plan.tokens} Token.", err=True
+    )
+    typer.echo("Das zählt auf die Nutzungslimits deines Claude-Abos.", err=True)
+    if not yes and not confirmed("Senden? [j/N]"):
+        return [model.skipped(server, "Senden an das Sprachmodell nicht bestätigt") for server in servers]
+    results = model.run(plan)
+    names = ", ".join(sorted(model.usage.models)) or "unbekanntes Modell"
+    typer.echo(f"Verbraucht: {model.usage.total} Token ({printable(names)})", err=True)
+    return results
+
+
+def confirmed(question: str) -> bool:
+    try:
+        answer = typer.prompt(question, default="n", show_default=False, err=True)
+    except typer.Abort:
+        return False
+    return str(answer).strip().lower() in {"j", "ja", "y", "yes"}
 
 
 @app.command()
@@ -81,8 +127,7 @@ def approve(name: Annotated[str, typer.Argument(help="Name oder vollständige Ke
     for result in check_tools(server, found, {server.id: snapshot}, known):
         if isinstance(result, Finding):
             typer.echo("\n".join(["", *render_finding(result)]))
-    answer = typer.prompt(f"\nDiese {len(snapshot.tools)} Werkzeuge freigeben? [j/N]", default="n", show_default=False)
-    if answer.strip().lower() not in {"j", "ja", "y", "yes"}:
+    if not confirmed(f"\nDiese {len(snapshot.tools)} Werkzeuge freigeben? [j/N]"):
         typer.echo("Nicht freigegeben")
         raise typer.Exit(1)
     try:

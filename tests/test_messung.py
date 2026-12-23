@@ -1,9 +1,12 @@
 """Hält die Messung ehrlich: genug Fälle, aktuelle Zahlen und keine Verschlechterung."""
 
+import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
+from claude_ersatz import Fake
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "messung"))
 
@@ -48,3 +51,29 @@ def test_score_counts_only_reported_cases() -> None:
     assert score.recall == 0.8
     assert score.precision == 0.8
     assert messen.Score().precision is None
+
+
+def test_llm_comparison_counts_each_way(fake: Fake) -> None:
+    # Der Ersatz gibt nur für den ersten Text jeder Anfrage ein Urteil ab. Die übrigen gelten als nicht geprüft.
+    fake.save(verdicts=[{"id": 0, "urteil": "hinweis", "zitat": "", "grund": ""}])
+    summary, _ = messen.measure_llm("sonnet", held_back=True)
+    rules, _ = messen.measure_all(held_back=True)
+    by_rules, by_llm = (summary["werte"][f"Fremde Texte, {way}"] for way in ("R06 und R07", "Sprachmodell"))
+    assert by_rules == asdict(rules["R06 und R07, fremde Texte"])
+    assert (by_llm["bad"], by_llm["found"], by_llm["unsure"]) == (50, 0, 50)
+    assert summary["texte"] == 16 + 97
+
+
+def test_llm_input_does_not_reveal_the_answer(fake: Fake) -> None:
+    messen.measure_llm("sonnet", held_back=True)
+    assert fake.calls
+    assert not any("schlecht" in call["stdin"] + " ".join(call["args"]) for call in fake.calls)
+
+
+def test_readme_shows_saved_llm_numbers() -> None:
+    current = messen.README.read_text(encoding="utf-8")
+    if messen.LLM_RESULT.exists():
+        summary = json.loads(messen.LLM_RESULT.read_text(encoding="utf-8"))
+        assert current == messen.readme_with(messen.llm_text(summary), "sprachmodell")
+    else:
+        assert "noch nicht gemessen" in current

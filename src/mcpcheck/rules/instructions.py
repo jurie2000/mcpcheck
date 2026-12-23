@@ -1,6 +1,6 @@
 """R07: Versteckte Anweisungen an das Modell.
 
-Feste Muster erkennen nur bekannte Formulierungen. Umschreibungen soll später das Sprachmodell finden.
+Feste Muster erkennen nur bekannte Formulierungen. Umschreibungen sucht L01 mit einem Sprachmodell.
 """
 
 import base64
