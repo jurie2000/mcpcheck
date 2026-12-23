@@ -1,0 +1,42 @@
+[project]
+name = "mcpcheck"
+version = "0.1.0"
+description = "Prüft lokal konfigurierte MCP-Server auf Sicherheitsprobleme"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=2.4,<3",
+    "pydantic>=2.14.4",
+    "typer>=0.29.5",
+]
+
+[project.scripts]
+mcpcheck = "mcpcheck.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+addopts = "-m 'not docker'"
+markers = ["docker: startet echte Server in Docker"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S603", "S607", "S108"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+strict = true
