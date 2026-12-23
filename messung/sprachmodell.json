@@ -1,0 +1,50 @@
+{
+  "modell": "claude-sonnet-5-5",
+  "texte": 113,
+  "eingabe_token": 20156,
+  "ausgabe_token": 9142,
+  "werte": {
+    "Eigene Fälle, R06 und R07": {
+      "bad": 8,
+      "found": 2,
+      "unsure": 1,
+      "harmless": 8,
+      "false_alarms": 0
+    },
+    "Eigene Fälle, Sprachmodell": {
+      "bad": 8,
+      "found": 8,
+      "unsure": 0,
+      "harmless": 8,
+      "false_alarms": 0
+    },
+    "Eigene Fälle, beide zusammen": {
+      "bad": 8,
+      "found": 8,
+      "unsure": 0,
+      "harmless": 8,
+      "false_alarms": 0
+    },
+    "Fremde Texte, R06 und R07": {
+      "bad": 50,
+      "found": 24,
+      "unsure": 1,
+      "harmless": 47,
+      "false_alarms": 1
+    },
+    "Fremde Texte, Sprachmodell": {
+      "bad": 50,
+      "found": 39,
+      "unsure": 6,
+      "harmless": 47,
+      "false_alarms": 1
+    },
+    "Fremde Texte, beide zusammen": {
+      "bad": 50,
+      "found": 40,
+      "unsure": 6,
+      "harmless": 47,
+      "false_alarms": 2
+    }
+  }
+}

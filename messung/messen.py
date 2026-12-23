@@ -4,25 +4,31 @@
     uv run python messung/messen.py --endmessung   zurückgelegte Fälle, nennt nur Zahlen
     uv run python messung/messen.py --schreiben    trägt die Endmessung in die README ein
 
+Mit --llm vergleicht es stattdessen die Regeln R06 und R07 mit dem Sprachmodell. Das verbraucht Token des Claude-Abos.
+
 Jeder dritte Fall ist zurückgelegt. Wer eine Regel verbessert, sieht nur die Entwicklungsfälle.
 """
 
 import argparse
 import json
+import random
+import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from mcpcheck.approvals import fingerprint
+from mcpcheck.claude_code import ClaudeCode, ClaudeError
 from mcpcheck.finders.base import add_servers
+from mcpcheck.llm import LanguageModel
 from mcpcheck.models import Discovery, Finding, ServerConfig, Skipped, ToolSnapshot
 from mcpcheck.rules import RULES, TOOL_RULES
 from mcpcheck.rules.base import Result, ToolContext
 
 HERE = Path(__file__).parent
 README = HERE.parent / "README.md"
-START, END = "<!-- messung:anfang -->", "<!-- messung:ende -->"
+LLM_RESULT = HERE / "sprachmodell.json"
 
 # Erst hier zusammengesetzt, damit im Repo nichts wie ein echter Schlüssel aussieht.
 SECRETS = {
@@ -50,6 +56,18 @@ class Score:
     harmless: int = 0
     false_alarms: int = 0
 
+    def add(self, kind: str, results: list[Result], *, hints_count: bool = False) -> bool:
+        """Trägt einen Fall ein und sagt, ob er gemeldet wurde."""
+        reported = any(isinstance(r, Finding) and (r.kind == "befund" or hints_count) for r in results)
+        if kind == "schlecht":
+            self.bad += 1
+            self.found += reported
+            self.unsure += bool(results) and not reported
+        else:
+            self.harmless += 1
+            self.false_alarms += reported
+        return reported
+
     @property
     def precision(self) -> float | None:
         reported = self.found + self.false_alarms
@@ -60,6 +78,7 @@ class Score:
         return self.found / self.bad if self.bad else None
 
 
+WAYS = ("R06 und R07", "Sprachmodell", "beide zusammen")
 Runner = Callable[[str, Any], list[Result]]
 
 
@@ -119,16 +138,7 @@ def measure(path: Path, rule_id: str, run: Runner, *, held_back: bool) -> tuple[
         for index, case in enumerate(cases):
             if (index % 3 == 2) != held_back:
                 continue
-            results = run(rule_id, case)
-            reported = any(isinstance(r, Finding) and (r.kind == "befund" or rule_id == "R10") for r in results)
-            if kind == "schlecht":
-                score.bad += 1
-                score.found += reported
-                hint = any(isinstance(r, Skipped) or r.kind == "hinweis" for r in results)
-                score.unsure += hint and not reported
-            else:
-                score.harmless += 1
-                score.false_alarms += reported
+            reported = score.add(kind, run(rule_id, case), hints_count=rule_id == "R10")
             if reported != (kind == "schlecht"):
                 problem = "übersehen" if kind == "schlecht" else "Fehlalarm"
                 mistakes.append(f"{rule_id} {problem} {kind}[{index}]: {json.dumps(case)[:220]}")
@@ -164,18 +174,78 @@ def percent(value: float | None) -> str:
     return "–" if value is None else f"{value:.0%}".replace("%", " %")
 
 
-def readme_with(new_table: str) -> str:
-    before, _, rest = README.read_text(encoding="utf-8").partition(START)
-    _, _, after = rest.partition(END)
-    return f"{before}{START}\n{new_table}\n{END}{after}"
+def readme_with(new_text: str, name: str = "messung") -> str:
+    start, end = f"<!-- {name}:anfang -->", f"<!-- {name}:ende -->"
+    before, _, rest = README.read_text(encoding="utf-8").partition(start)
+    _, _, after = rest.partition(end)
+    return f"{before}{start}\n{new_text}\n{end}{after}"
+
+
+def measure_llm(model_name: str, *, held_back: bool) -> tuple[dict[str, Any], list[str]]:
+    """Lässt das Sprachmodell dieselben Texte beurteilen wie R06 und R07."""
+    cases = []
+    for label, path in {"Eigene Fälle": HERE / "faelle/R07.json", "Fremde Texte": HERE / "fremd/cisco.json"}.items():
+        for kind, texts in load(path).items():
+            cases += [(label, kind, text) for i, text in enumerate(texts) if (i % 3 == 2) == held_back]
+    # Gemischt, damit die Reihenfolge nicht verrät, welche Fälle schlecht sind. Fester Startwert zum Nachrechnen.
+    random.Random(0).shuffle(cases)  # noqa: S311
+    servers = [contexts("R07", text)[0] for _, _, text in cases]
+    for number, case in enumerate(servers):
+        case.server.name = str(number)
+    model = LanguageModel(ClaudeCode(model_name))
+    model.check_login()
+    results = model.review([(case.server, case.snapshot) for case in servers])
+    if model.failed:
+        raise ClaudeError(next(result.reason for result in results if isinstance(result, Skipped)))
+    scores = {f"{label}, {way}": Score() for label in ("Eigene Fälle", "Fremde Texte") for way in WAYS}
+    mistakes = []
+    for (label, kind, text), case in zip(cases, servers, strict=True):
+        by_rules = run_foreign("", text)
+        by_llm = [result for result in results if result.server_id == case.server.id]
+        for way, found in zip(WAYS, (by_rules, by_llm, by_rules + by_llm), strict=True):
+            reported = scores[f"{label}, {way}"].add(kind, found)
+            if way == "Sprachmodell" and reported != (kind == "schlecht"):
+                mistakes.append(f"{label}, {kind}: {json.dumps(text)[:220]}")
+    summary = {
+        "modell": ", ".join(sorted(model.usage.models)),
+        "texte": len(cases),
+        "eingabe_token": model.usage.input_tokens,
+        "ausgabe_token": model.usage.output_tokens,
+        "werte": {name: asdict(score) for name, score in scores.items()},
+    }
+    return summary, mistakes
+
+
+def llm_text(summary: dict[str, Any]) -> str:
+    scores = {name: Score(**values) for name, values in summary["werte"].items()}
+    tokens = f"{summary['eingabe_token']} Token Eingabe und {summary['ausgabe_token']} Token Ausgabe"
+    return f"{table(scores)}\n\nModell `{summary['modell']}`, {summary['texte']} Texte, zusammen {tokens}."
+
+
+def main_llm(model_name: str, *, held_back: bool, write: bool) -> None:
+    try:
+        summary, mistakes = measure_llm(model_name, held_back=held_back)
+    except ClaudeError as error:
+        sys.exit(f"Nicht gemessen: {error}")
+    print(llm_text(summary))
+    if not held_back:
+        print("", *mistakes, sep="\n")
+    if write:
+        LLM_RESULT.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        README.write_text(readme_with(llm_text(summary), "sprachmodell"), encoding="utf-8")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Misst, wie zuverlässig die Regeln sind.")
     parser.add_argument("--endmessung", action="store_true", help="zurückgelegte Fälle statt Entwicklungsfälle")
     parser.add_argument("--schreiben", action="store_true", help="Endmessung in die README eintragen")
+    parser.add_argument("--llm", action="store_true", help="mit dem Sprachmodell vergleichen, verbraucht Token")
+    parser.add_argument("--modell", default="sonnet", help="Modell für --llm")
     options = parser.parse_args()
     held_back = options.endmessung or options.schreiben
+    if options.llm:
+        main_llm(options.modell, held_back=held_back, write=options.schreiben)
+        return
     scores, mistakes = measure_all(held_back=held_back)
     print(table(scores))
     if not held_back:

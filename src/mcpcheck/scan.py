@@ -1,6 +1,6 @@
 """Wendet alle Regeln auf alle gefundenen Server an."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from mcpcheck.approvals import Approval
 from mcpcheck.models import Discovery, Finding, Report, ServerConfig, Skipped, ToolSnapshot
@@ -13,8 +13,12 @@ def scan(
     snapshots: Mapping[str, ToolSnapshot] | None = None,
     approvals: Mapping[str, Approval] | None = None,
     failures: Mapping[str, str] | None = None,
+    more_results: Sequence[Result] = (),
 ) -> Report:
-    """`snapshots`, `approvals` und `failures` sind nach Serverkennung sortiert."""
+    """`snapshots`, `approvals` und `failures` sind nach Serverkennung sortiert.
+
+    `more_results` nimmt Ergebnisse auf, die nicht aus den eingebauten Regeln stammen.
+    """
     snapshots, approvals, failures = snapshots or {}, approvals or {}, failures or {}
     results: list[Result] = [result for server in found.servers for rule in RULES for result in rule.check(server)]
     for server in found.servers:
@@ -23,6 +27,7 @@ def scan(
         elif server.id in failures:
             rules = f"{TOOL_RULES[0].id}-{TOOL_RULES[-1].id}"
             results.append(Skipped(rule=rules, server_id=server.id, reason=failures[server.id]))
+    results += more_results
     return Report(
         servers=[server.id for server in found.servers],
         tools_checked=[server.id for server in found.servers if server.id in snapshots],
