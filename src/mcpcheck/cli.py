@@ -7,12 +7,14 @@ from typing import Annotated
 import typer
 
 from mcpcheck.approvals import Approval, ApprovalError, ApprovalStore, fingerprint
+from mcpcheck.cisco import CiscoError, CiscoScanner
 from mcpcheck.claude_code import ClaudeCode, ClaudeError
+from mcpcheck.compare import compare
 from mcpcheck.container import SandboxSettings
 from mcpcheck.fetch import FetchError, fetch_tools
 from mcpcheck.finders import find_all
 from mcpcheck.llm import LanguageModel
-from mcpcheck.models import Discovery, Finding, Problem, ServerConfig, ToolSnapshot
+from mcpcheck.models import Discovery, Finding, Problem, Report, ServerConfig, Skipped, ToolSnapshot
 from mcpcheck.report import printable, render, render_finding
 from mcpcheck.rules.base import Result
 from mcpcheck.scan import check_tools, scan
@@ -37,6 +39,10 @@ class Format(StrEnum):
     JSON = "json"
 
 
+class Other(StrEnum):
+    CISCO = "cisco"
+
+
 @app.command("scan")
 def scan_servers(
     output: Annotated[Format, typer.Option("--format", help="Ausgabeformat")] = Format.TEXT,
@@ -49,6 +55,9 @@ def scan_servers(
     ] = False,
     llm_model: Annotated[str, typer.Option(help="Modell für --llm, so wie Claude Code es kennt")] = "sonnet",
     yes: Annotated[bool, typer.Option("--yes", help="Bei --llm ohne Rückfrage senden")] = False,
+    other: Annotated[
+        Other | None, typer.Option("--compare", help="Ergebnisse mit diesem installierten Scanner vergleichen")
+    ] = None,
 ) -> None:
     """Prüft die Konfiguration aller MCP-Server und auf Wunsch ihre Werkzeuge.
 
@@ -56,6 +65,8 @@ def scan_servers(
     """
     if llm and not start and not start_all:
         raise fail("--llm braucht --start NAME oder --start-all, denn es liest die Werkzeugtexte")
+    if other and not start and not start_all:
+        raise fail("--compare braucht --start NAME oder --start-all, denn es vergleicht die Werkzeugtexte")
     found = find_all(Path.home(), Path.cwd())
     chosen = [select(found.servers, name) for name in start or []]
     if start_all:
@@ -71,11 +82,22 @@ def scan_servers(
     more = ask_model(model, [s for s in found.servers if s.id in snapshots], snapshots, yes=yes) if llm else []
     report = scan(found, snapshots, approved(found) if chosen else {}, failures, more)
     report.incomplete = report.incomplete or model.failed
+    if other:
+        add_comparison(report, snapshots)
     typer.echo(report.model_dump_json(indent=2, ensure_ascii=True) if output is Format.JSON else render(report))
     if report.incomplete:
         raise typer.Exit(2)
     if any(finding.kind == "befund" for finding in report.findings):
         raise typer.Exit(1)
+
+
+def add_comparison(report: Report, snapshots: dict[str, ToolSnapshot]) -> None:
+    for server_id, snapshot in snapshots.items():
+        try:
+            report.comparison += compare(server_id, report.findings, CiscoScanner().scan(snapshot))
+        except CiscoError as error:
+            report.skipped.append(Skipped(rule="Cisco", server_id=server_id, reason=str(error)))
+            report.incomplete = True
 
 
 def ask_model(

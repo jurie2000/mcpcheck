@@ -70,6 +70,18 @@ def test_llm_input_does_not_reveal_the_answer(fake: Fake) -> None:
     assert not any("schlecht" in call["stdin"] + " ".join(call["args"]) for call in fake.calls)
 
 
+def test_readme_shows_saved_cisco_numbers() -> None:
+    summary = json.loads(messen.CISCO_RESULT.read_text(encoding="utf-8"))
+    current = messen.README.read_text(encoding="utf-8")
+    assert current == messen.readme_with(messen.cisco_text(summary), "cisco")
+
+
+@pytest.mark.cisco
+def test_saved_cisco_numbers_are_reproducible() -> None:
+    saved = json.loads(messen.CISCO_RESULT.read_text(encoding="utf-8"))
+    assert messen.measure_cisco(held_back=True)["werte"] == saved["werte"]
+
+
 def test_readme_shows_saved_llm_numbers() -> None:
     current = messen.README.read_text(encoding="utf-8")
     if messen.LLM_RESULT.exists():

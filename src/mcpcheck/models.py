@@ -74,6 +74,15 @@ class Skipped(BaseModel):
     reason: str
 
 
+class ComparedText(BaseModel):
+    """Was mcpcheck und der Cisco-Scanner zu demselben Text melden. Leere Listen heißen: nichts."""
+
+    server_id: str
+    field: str
+    mcpcheck: list[str]
+    cisco: list[str]
+
+
 class Report(BaseModel):
     servers: list[str]
     findings: list[Finding]
@@ -82,3 +91,4 @@ class Report(BaseModel):
     tools_checked: list[str]
     tools_not_checked: list[str]
     incomplete: bool
+    comparison: list[ComparedText] = Field(default_factory=list)

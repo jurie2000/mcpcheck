@@ -25,8 +25,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-m 'not docker'"
-markers = ["docker: startet echte Server in Docker"]
+addopts = "-m 'not docker and not cisco'"
+markers = ["docker: startet echte Server in Docker", "cisco: braucht den installierten Cisco MCP Scanner"]
 
 [tool.ruff]
 line-length = 120
