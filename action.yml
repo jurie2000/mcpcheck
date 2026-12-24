@@ -1,0 +1,29 @@
+name: mcpcheck
+description: Prüft die MCP-Konfiguration eines Repos auf Sicherheitsprobleme, ohne einen Server zu starten
+inputs:
+  path:
+    description: Ordner mit der .mcp.json, ausgehend vom Hauptordner des Repos
+    default: "."
+outputs:
+  sarif:
+    description: Pfad zum Bericht im Format SARIF
+    value: ${{ steps.pruefen.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.11.32"
+        enable-cache: false
+    - name: mcpcheck installieren
+      shell: bash
+      env:
+        UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/mcpcheck
+      run: cd -- "$GITHUB_ACTION_PATH" && uv sync --quiet --locked --no-dev --no-editable --python 3.12
+    - name: MCP-Konfiguration prüfen
+      id: pruefen
+      shell: bash
+      env:
+        MCPCHECK: ${{ runner.temp }}/mcpcheck/bin/mcpcheck
+        ORDNER: ${{ inputs.path }}
+      run: bash "$GITHUB_ACTION_PATH/aktion/pruefen.sh"

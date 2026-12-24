@@ -4,11 +4,26 @@ version = "0.1.0"
 description = "Prüft lokal konfigurierte MCP-Server auf Sicherheitsprobleme"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "jurie2000" }]
+keywords = ["mcp", "model-context-protocol", "security", "scanner", "sarif"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Natural Language :: German",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
 dependencies = [
     "mcp>=2.4,<3",
     "pydantic>=2.14.4",
     "typer>=0.29.5",
 ]
+
+[project.urls]
+Repository = "https://github.com/jurie2000/mcpcheck"
 
 [project.scripts]
 mcpcheck = "mcpcheck.cli:app"
