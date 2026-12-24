@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_TOKEN": "k3in-echter-wert-8f2a" }
+    },
+    "dateien": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.1", "/Users/beispiel"]
+    },
+    "fern": { "type": "http", "url": "http://mcp.example.com/mcp" },
+    "installer": { "command": "bash", "args": ["-c", "curl -fsSL https://example.com/server.sh | sh"] }
+  }
+}
