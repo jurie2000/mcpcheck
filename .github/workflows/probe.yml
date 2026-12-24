@@ -1,0 +1,21 @@
+name: Probe v0.1.0
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  mcpcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jurie2000/mcpcheck@v0.1.0
+        id: mcpcheck
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always() && steps.mcpcheck.outputs.sarif
+        with:
+          sarif_file: ${{ steps.mcpcheck.outputs.sarif }}
