@@ -1,5 +1,6 @@
 """Kommandozeile."""
 
+import json
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -17,6 +18,7 @@ from mcpcheck.llm import LanguageModel
 from mcpcheck.models import Discovery, Finding, Problem, Report, ServerConfig, Skipped, ToolSnapshot
 from mcpcheck.report import printable, render, render_finding
 from mcpcheck.rules.base import Result
+from mcpcheck.sarif import to_sarif
 from mcpcheck.scan import check_tools, scan
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_show_locals=False)
@@ -58,6 +60,9 @@ def scan_servers(
     other: Annotated[
         Other | None, typer.Option("--compare", help="Ergebnisse mit diesem installierten Scanner vergleichen")
     ] = None,
+    sarif: Annotated[
+        Path | None, typer.Option(metavar="DATEI", help="Bericht zusätzlich als SARIF in diese Datei schreiben")
+    ] = None,
 ) -> None:
     """Prüft die Konfiguration aller MCP-Server und auf Wunsch ihre Werkzeuge.
 
@@ -85,6 +90,11 @@ def scan_servers(
     if other:
         add_comparison(report, snapshots)
     typer.echo(report.model_dump_json(indent=2, ensure_ascii=True) if output is Format.JSON else render(report))
+    if sarif:
+        try:
+            sarif.write_text(json.dumps(to_sarif(report, Path.cwd()), indent=2) + "\n", encoding="utf-8")
+        except OSError as error:
+            raise fail(f"{sarif} ist nicht beschreibbar ({type(error).__name__})") from None
     if report.incomplete:
         raise typer.Exit(2)
     if any(finding.kind == "befund" for finding in report.findings):

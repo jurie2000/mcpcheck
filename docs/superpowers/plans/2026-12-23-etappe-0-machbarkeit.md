@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, mcp 2.x, Pydantic, Typer, pytest, Docker
 
-**Spec:** https://claude.ai/artifact/8jWpJHYYWVw7gJqGDjjgf9
+**Spec:** Projektplan (nicht öffentlich)
 
 ## Global Constraints
 

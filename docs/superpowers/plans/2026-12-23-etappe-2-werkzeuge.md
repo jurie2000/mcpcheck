@@ -8,7 +8,7 @@
 
 **Tech Stack:** wie Etappe 0
 
-**Spec:** https://claude.ai/artifact/8jWpJHYYWVw7gJqGDjjgf9
+**Spec:** Projektplan (nicht öffentlich)
 
 ## Global Constraints
 

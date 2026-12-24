@@ -2,7 +2,7 @@
 
 **Ziel:** `mcpcheck scan --start NAME --llm` lässt Claude die Werkzeugtexte lesen und findet umschriebene Anweisungen, die R07 übersieht.
 
-**Entscheidung (Justin, 2026-12-23):** Abrechnung über das Claude-Abo, nicht über einen API-Schlüssel.
+**Entscheidung (2026-12-23):** Abrechnung über das Claude-Abo, nicht über einen API-Schlüssel.
 
 ## Weg
 

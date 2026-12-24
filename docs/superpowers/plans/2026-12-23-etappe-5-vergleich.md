@@ -2,7 +2,7 @@
 
 **Ziel:** `mcpcheck scan --start NAME --compare cisco` lässt den [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner) dieselben Werkzeuge prüfen und zeigt Übereinstimmungen und Abweichungen.
 
-**Entscheidung (Justin, 2026-12-23):** nur Cisco, ohne Konto und ohne Token. Snyk kommt vielleicht später.
+**Entscheidung (2026-12-23):** nur Cisco, ohne Konto und ohne Token. Snyk kommt vielleicht später.
 
 ## Festlegungen
 

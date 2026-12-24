@@ -24,20 +24,18 @@
 
 Nur Stufe 3 verbraucht Token.
 
-**Stand:** Etappe 5. Wie zuverlässig die Regeln sind, steht unter [Messwerte](#messwerte).
+Stufe 1 gibt es auch als [GitHub Action](#in-github-prüfen): Ein Pull Request mit unsicherer Konfiguration schlägt dann fehl. Wie zuverlässig die Regeln sind, steht unter [Messwerte](#messwerte).
 
 ## Installation
 
 Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/), für Stufe 2 und 3 auch [Docker](https://docs.docker.com/get-started/get-docker/).
 
 ```bash
-git clone https://github.com/jurie2000/mcpcheck
-cd mcpcheck
-uv tool install --editable .
+uv tool install git+https://github.com/jurie2000/mcpcheck
 mcpcheck --help
 ```
 
-Findet die Shell den Befehl nicht, hilft `uv tool update-shell` und ein neues Terminal. Aktualisieren: im Ordner `git pull` ausführen.
+Findet die Shell den Befehl nicht, hilft `uv tool update-shell` und ein neues Terminal. Aktualisieren: `uv tool upgrade mcpcheck`.
 
 Getestet ist `mcpcheck` unter Linux. Unter macOS lief bisher nur die Messung mit Claude, unter Windows nichts.
 
@@ -54,13 +52,26 @@ mcpcheck scan
 
 Geprüft werden dieses Projekt und dein Benutzerverzeichnis: `.mcp.json` und `~/.claude.json` von Claude Code sowie `claude_desktop_config.json` von Claude Desktop.
 
-Ein Ausschnitt aus dem Bericht:
+Ein Ausschnitt aus dem Bericht zu einer [absichtlich unsicheren Konfiguration](tests/beispiele/unsicher/.mcp.json):
 
 ```text
+4 Server gefunden, nur Konfiguration geprüft (kein Server gestartet)
+
 BEFUND  R01  claude-code:project:github  Schlüssel im Klartext
   Stelle: /home/ich/mein-projekt/.mcp.json, Feld env.GITHUB_TOKEN
   Grund:  Wer die Datei lesen kann, etwa über Git oder ein Backup, kann den Schlüssel benutzen.
   Lösung: Schlüssel aus der Datei nehmen (in Claude Code ${NAME} eintragen) und beim Anbieter ersetzen.
+
+BEFUND  R03  claude-code:project:dateien  Zugriff auf zu viele Dateien
+  Stelle: /home/ich/mein-projekt/.mcp.json, Feld args[2]
+  Grund:  Der Server erreicht das ganze Benutzerverzeichnis oder die ganze Platte, auch Schlüssel und private Daten.
+  Lösung: Nur den Projektordner freigeben, den der Server wirklich braucht.
+
+[...]
+
+NICHT GEPRÜFT  R02  claude-code:project:installer  Startbefehl wird nicht verstanden
+
+5 Befunde
 ```
 
 So liest du ihn:
@@ -129,9 +140,44 @@ Vergleich mit dem Cisco MCP Scanner: 1 Text
 
 Was nur Cisco meldet, ändert den Exit-Code nicht. Lies den Text in dem Fall selbst, etwa mit `mcpcheck approve NAME`. Verglichen werden R06, R07, R08 und L01, denn nur sie beurteilen einzelne Texte.
 
+### In GitHub prüfen
+
+Die Action prüft die `.mcp.json` in deinem Repo. Sie führt nur Stufe 1 aus: Es startet kein MCP-Server, und sie braucht weder Schlüssel noch Schreibrechte. Lege dafür `.github/workflows/mcpcheck.yml` an:
+
+```yaml
+name: mcpcheck
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mcpcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jurie2000/mcpcheck@v0.1.0
+```
+
+Mit Befunden schlägt die Prüfung fehl, der Bericht steht in der Zusammenfassung des Laufs. Liegt die Datei in einem Unterordner, gib ihn mit `path` an.
+
+Die Action liefert den Bericht auch als SARIF-Datei. Damit zeigt GitHub [Code Scanning](https://docs.github.com/en/code-security/code-scanning) die Befunde an der betroffenen Zeile. Dafür braucht der Job zusätzlich das Recht `security-events: write` und diese Schritte statt des letzten:
+
+```yaml
+      - uses: jurie2000/mcpcheck@v0.1.0
+        id: mcpcheck
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always() && steps.mcpcheck.outputs.sarif
+        with:
+          sarif_file: ${{ steps.mcpcheck.outputs.sarif }}
+```
+
 ### In Skripten
 
-`mcpcheck scan --format json` gibt den Bericht für Programme aus. Der Exit-Code von `scan`:
+`mcpcheck scan --format json` gibt den Bericht für Programme aus, `mcpcheck scan --sarif bericht.sarif` schreibt ihn zusätzlich als SARIF. Der Exit-Code von `scan`:
 
 | Code | Bedeutung |
 | --- | --- |
@@ -254,9 +300,14 @@ Neu messen: `uv run python messung/messen.py --compare --endmessung`
 ## Entwicklung
 
 ```bash
+git clone https://github.com/jurie2000/mcpcheck && cd mcpcheck
 uv run pytest             # schnelle Tests
 uv run pytest -m docker   # echte Server, braucht Docker und Netz
 uv run pytest -m cisco    # braucht den installierten Cisco MCP Scanner
 ```
 
 Hinter einem Proxy ergänzt `MCPCHECK_INSTALL_DOCKER_ARGS` Docker-Optionen für den Installationsschritt.
+
+## Lizenz
+
+[MIT](LICENSE). Die Testtexte in `messung/fremd` stammen von Cisco und stehen unter [Apache 2.0](messung/fremd/LICENSE-cisco).
